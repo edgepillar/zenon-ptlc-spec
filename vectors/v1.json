@@ -77,16 +77,49 @@
     },
     {
       "base": "parity-01",
+      "check": "completion",
+      "error": "signature",
+      "id": "invalid-completion-matched-rx",
+      "value": "af79327d5d8644ffda18dc9d128096b9a0be5ea796fb0ca63274f89c2b0063be54fc9aa57d7a1c2a76848f74085e8fd17205523aad151d57835d0212c7c171a6"
+    },
+    {
+      "base": "parity-01",
+      "check": "extracted_witness",
+      "error": "witness",
+      "id": "zero-extracted-witness",
+      "value": "54fc9aa57d7a1c2a76848f74085e8fd17205523aad151d57835d0212c7c171b2"
+    },
+    {
+      "base": "parity-01",
       "check": "message",
       "error": "length",
       "id": "wrong-message-length",
       "value": "00000000000000000000000000000000000000000000000000000000000000"
     },
     {
+      "base": "parity-01",
+      "check": "message",
+      "error": "presignature",
+      "id": "wrong-message-digest",
+      "value": "a350adbb144028801c613bfc79bd708f48d088da15daecedc09ba8ff9bb8175d"
+    },
+    {
       "check": "ed25519_key",
       "error": "key_order",
       "id": "ed25519-neutral-key",
       "value": "0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "check": "ed25519_key",
+      "error": "key_order",
+      "id": "ed25519-torsion",
+      "value": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+    },
+    {
+      "check": "ed25519_key",
+      "error": "point",
+      "id": "ed25519-noncanonical",
+      "value": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
     },
     {
       "check": "nom_user_address",

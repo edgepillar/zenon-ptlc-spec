@@ -104,9 +104,17 @@ They do not alter the existing Go-Zenon ABI or consensus message rules.
   `reclaim_context = tagged_hash("Zenon/PTLC/v1/reclaim-context",`
   `b8(chain_id) || entry_id32 || terms_digest32)`. `b8` is unsigned
   big-endian. Refuse a carried entry identifier different from the expected
-  entry before considering matching terms. Chain-specific signing rules and
-  reuse of a reclaim lock remain the responsibility of the selected protocol
-  profile. This context hash is for the off-chain agreement.
+  entry before considering matching terms. The digest belongs to the
+  off-chain agreement.
+- Go-Zenon RC3 `ReclaimWithSignature` verifies a signature over the
+  `zenon-ptlc-reclaim:v1` message. That message binds the chain, contract,
+  reclaim key type and stored entry fields. It omits the entry ID and
+  off-chain terms digest. The caller selects the entry ID, and verification
+  uses that entry's stored `reclaimPointLock`. Use a fresh reclaim public key
+  for each entry to bind reclaim authority on-chain, including when two
+  entries have identical signed fields.
+  [RC3 reclaim message](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/definition/ptlc.go#L355-L369).
+  [RC3 reclaim verification](https://github.com/zenon-network/go-zenon/blob/d44923bb3407adb8fe7649d33e6b4e47af861cd7/vm/embedded/implementation/ptlc.go#L729-L795).
 
 ## Conformance and compatibility
 
@@ -114,8 +122,12 @@ Use the same [vector file](vectors/v1.json) for each implementation. Positive
 rows cover both signing-key parities and both adapted nonce parities, full
 adaptor-point binding, pre-signature verification, completion and extraction.
 Negative rows cover lengths, SEC1 prefixes and invalid coordinates, scalar
-bounds, digest shape, completion nonce mismatch, a zero witness, an Ed25519
-neutral point, reserved address classes and reuse across entry identifiers.
+bounds, mismatched message digests, completion nonce and signature checks,
+Ed25519 canonicality and key order, reserved address classes and reuse across
+entry identifiers. The `extracted_witness` check supplies a completion
+scalar directly to the witness recovery step. Its zero case isolates the
+arithmetic guard. Full extraction first verifies the pre-signature and the
+completion.
 
 Legacy encodings and nonce transcripts must be identified by their protocol
 version before decoding. An identical 65-byte layout does not identify the

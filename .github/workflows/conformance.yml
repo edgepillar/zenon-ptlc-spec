@@ -21,7 +21,9 @@ jobs:
       - name: Verify vectors with Python
         run: python3 -B checks/conformance.py vectors/v1.json vectors/nonce_boundaries_v1.json
       - name: Install the pinned Rust toolchain
-        run: rustup toolchain install 1.100.0 --profile minimal
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+      - name: Check Rust formatting
+        run: cargo +1.100.0 fmt --manifest-path checks/rust/Cargo.toml -- --check
       - name: Fetch locked Rust dependencies
         run: cargo +1.100.0 fetch --locked --manifest-path checks/rust/Cargo.toml
       - name: Verify Rust conformance tests

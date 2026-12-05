@@ -184,7 +184,11 @@ func extract(pk, adaptor, message, wire, signature []byte) []byte {
 	completed := scalar(signature[32:], true)
 	e := challenge(rx, pk, message)
 	require(equal(multiple(completed, generator), sum(xonly(rx), multiple(e, xonly(pk)))), "signature")
-	witness := mod(mul(sign, sub(completed, s)), order)
+	return extractedWitness(completed, s, sign, adaptor)
+}
+
+func extractedWitness(completed, pre, sign *big.Int, adaptor []byte) []byte {
+	witness := mod(mul(sign, sub(completed, pre)), order)
 	require(witness.Sign() != 0 && equal(multiple(witness, generator), decoded(adaptor)), "witness")
 	return fixed(witness)
 }
@@ -334,12 +338,15 @@ func checkNegative(row negative, positives map[string]positive, entry string) {
 		userAddress(value)
 	case "reclaim_entry":
 		require(bytes.Equal(value, raw(entry)), "entry_mismatch")
-	case "completion", "message":
+	case "completion", "message", "extracted_witness":
 		base, ok := positives[row.Base]
 		require(ok, "fixture base")
 		pk, adaptor, wire := raw(base.PK), raw(base.Adaptor), raw(base.Wire)
 		if row.Check == "completion" {
 			extract(pk, adaptor, raw(base.Message), wire, value)
+		} else if row.Check == "extracted_witness" {
+			_, pre, sign := evenWire(wire)
+			extractedWitness(scalar(value, true), pre, sign, adaptor)
 		} else {
 			preverify(pk, adaptor, value, wire)
 		}

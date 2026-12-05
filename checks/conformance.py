@@ -181,14 +181,18 @@ def complete(pk, adaptor, message, wire, witness):
     return signature
 
 
+def extracted_witness(s, s_hat, sign, adaptor):
+    witness = (sign * (s - s_hat)) % N
+    require(witness != 0 and compressed(multiply(witness)) == adaptor, "witness")
+    return b32(witness)
+
+
 def extract(pk, adaptor, message, wire, signature):
     s_hat, sign = verify_pre(pk, adaptor, message, wire)
     require(len(signature) == 64, "length")
     require(signature[:32] == wire[1:33], "nonce_mismatch")
     verify_signature(pk, message, signature)
-    witness = b32((sign * (integer(signature[32:]) - s_hat)) % N)
-    require(compressed(multiply(scalar(witness))) == adaptor, "witness")
-    return witness
+    return extracted_witness(integer(signature[32:]), s_hat, sign, adaptor)
 
 
 def positive(label, signing, witness, message, auxiliary):
@@ -282,11 +286,14 @@ def verify_negative(row, rows, context):
         nom_address(data)
     elif kind == "reclaim_entry":
         require(data == unhex(context["entry_id"]), "entry_mismatch")
-    elif kind in ("completion", "message"):
+    elif kind in ("completion", "message", "extracted_witness"):
         base = rows[row["base"]]
         pk, adaptor, message, wire = [unhex(base[k]) for k in ("public_key", "adaptor_point", "message", "wire")]
         if kind == "completion":
             extract(pk, adaptor, message, wire, data)
+        elif kind == "extracted_witness":
+            _, s_hat, sign = read_wire(wire)
+            extracted_witness(scalar(data, allow_zero=True), s_hat, sign, adaptor)
         else:
             verify_pre(pk, adaptor, data, wire)
     else:
@@ -334,8 +341,15 @@ def generate():
     referral = bytes([signature[0] ^ 1]) + signature[1:]
     refusal("wrong-completion-r-x", "completion", referral, "nonce_mismatch", base=first["id"])
     refusal("wrong-completion-length", "completion", signature[:-1], "length", base=first["id"])
+    refusal("invalid-completion-matched-rx", "completion", signature[:-1] + bytes([signature[-1] ^ 1]),
+            "signature", base=first["id"])
+    refusal("zero-extracted-witness", "extracted_witness", wire[33:], "witness", base=first["id"])
     refusal("wrong-message-length", "message", bytes(31), "length", base=first["id"])
+    digest = unhex(first["message"])
+    refusal("wrong-message-digest", "message", bytes([digest[0] ^ 1]) + digest[1:], "presignature", base=first["id"])
     refusal("ed25519-neutral-key", "ed25519_key", b"\x01" + bytes(31), "key_order")
+    refusal("ed25519-torsion", "ed25519_key", (ED_P - 1).to_bytes(32, "little"), "key_order")
+    refusal("ed25519-noncanonical", "ed25519_key", (ED_P + 1).to_bytes(32, "little"), "point")
     refusal("reserved-address-low", "nom_user_address", b"\x02" + bytes([1]) * 19, "address_class")
     refusal("reserved-address-high", "nom_user_address", b"\xff" + bytes([1]) * 19, "address_class")
     refusal("embedded-address", "nom_user_address", b"\x01" + bytes([1]) * 19, "address_class")

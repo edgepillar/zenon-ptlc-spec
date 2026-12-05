@@ -2,7 +2,7 @@
 
 A draft BIP340 adaptor profile for Zenon PTLC interoperability. It defines
 one 65-byte pre-signature encoding and one versioned nonce transcript.
-The synthetic conformance corpus contains six positive vectors and twenty
+The synthetic conformance corpus contains six positive vectors and twenty-five
 refusal vectors.
 
 - [Protocol draft](SPEC.md)

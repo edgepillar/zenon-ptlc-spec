@@ -138,6 +138,10 @@ List<int> recover(List<int> pk, List<int> adaptor, List<int> m, List<int> wire, 
   final s = scalar(signature.sublist(32), allowZero: true);
   final expected = plus(lift(rx), multiply(challenge(rx, pk, m), lift(pk)));
   require(multiply(s) == expected, 'signature');
+  return extractedWitness(s, pre, sign, adaptor);
+}
+
+List<int> extractedWitness(BigInt s, BigInt pre, BigInt sign, List<int> adaptor) {
   final t = (sign * (s - pre)) % n;
   require(t != zero && multiply(t) == decoded(adaptor), 'witness');
   return fixed(t);
@@ -231,12 +235,16 @@ void checkNegative(Map<String, dynamic> test, Map<String, Map<String, dynamic>> 
     case 'reclaim_entry': require(asHex(value) == entry, 'entry_mismatch');
     case 'completion':
     case 'message':
+    case 'extracted_witness':
       final base = rows[test['base']]!;
       final pk = hex(base['public_key'] as String);
       final adaptor = hex(base['adaptor_point'] as String);
       final wire = hex(base['wire'] as String);
       if (test['check'] == 'completion') {
         recover(pk, adaptor, hex(base['message'] as String), wire, value);
+      } else if (test['check'] == 'extracted_witness') {
+        final (_, pre, sign) = readWire(wire);
+        extractedWitness(scalar(value, allowZero: true), pre, sign, adaptor);
       } else {
         checkPre(pk, adaptor, value, wire);
       }

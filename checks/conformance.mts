@@ -14,7 +14,7 @@ type Positive = {
   completed_signature: string; schnorr_fun: Fields;
 };
 type Kind = 'wire' | 'adaptor' | 'witness' | 'fields' | 'ed25519_key' |
-  'nom_user_address' | 'reclaim_entry' | 'completion' | 'message';
+  'nom_user_address' | 'reclaim_entry' | 'completion' | 'message' | 'extracted_witness';
 type Negative = { id: string; check: Kind; error: string; value?: string; fields?: Fields; base?: string };
 type Suite = {
   schema: string; public_synthetic: boolean; positive: Positive[];
@@ -146,6 +146,12 @@ function checkPre(pk: Buffer, adaptor: Buffer, message: Buffer, wire: Buffer) {
   return { preScalar, sign };
 }
 
+function extractedWitness(s: bigint, preScalar: bigint, sign: bigint, adaptor: Buffer) {
+  const witness = mod(sign * (s - preScalar), order);
+  require(witness !== 0n && compressed(basePoint(witness)).equals(adaptor), 'witness');
+  return unsigned(witness);
+}
+
 function extract(pk: Buffer, adaptor: Buffer, message: Buffer, wire: Buffer, signature: Buffer) {
   const { preScalar, sign } = checkPre(pk, adaptor, message, wire);
   require(signature.length === 64, 'length');
@@ -153,10 +159,9 @@ function extract(pk: Buffer, adaptor: Buffer, message: Buffer, wire: Buffer, sig
   require(rx.equals(wire.subarray(1, 33)), 'nonce_mismatch');
   const s = readScalar(signature.subarray(32), true);
   const expected = plus(lift(rx), multiply(challenge(rx, pk, message), lift(pk)));
-  assert.deepEqual(basePoint(s), expected, 'BIP340 equation');
-  const witness = mod(sign * (s - preScalar), order);
-  require(witness !== 0n && compressed(basePoint(witness)).equals(adaptor), 'witness');
-  return unsigned(witness);
+  const actual = basePoint(s);
+  require(actual?.[0] === expected?.[0] && actual?.[1] === expected?.[1], 'signature');
+  return extractedWitness(s, preScalar, sign, adaptor);
 }
 
 function nonceFromHash(digest: Buffer, adaptor: Point) {
@@ -279,6 +284,12 @@ const checks: Record<Kind, (data: Buffer, row: Negative) => unknown> = {
     const base = row.base && rows.get(row.base);
     require(base, 'fixture base');
     return checkPre(hex(base.public_key), hex(base.adaptor_point), data, hex(base.wire));
+  },
+  extracted_witness: (data, row) => {
+    const base = row.base && rows.get(row.base);
+    require(base, 'fixture base');
+    const { preScalar, sign } = readWire(hex(base.wire));
+    return extractedWitness(readScalar(data, true), preScalar, sign, hex(base.adaptor_point));
   },
 };
 for (const row of suite.negative) {
