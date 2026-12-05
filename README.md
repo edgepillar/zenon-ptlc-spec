@@ -16,13 +16,24 @@ From the repository root:
 ```sh
 python3 -B checks/conformance.py vectors/v1.json
 node checks/conformance.mts vectors/v1.json
-GO111MODULE=off GOPROXY=off go run checks/conformance.go vectors/v1.json
-(cd checks/dart && dart pub get --offline && dart run conformance.dart ../../vectors/v1.json)
+GO111MODULE=off GOPROXY=off GOTOOLCHAIN=local go run checks/conformance.go vectors/v1.json
+(cd checks/dart && dart pub get --offline --enforce-lockfile && \
+  dart --packages=.dart_tool/package_config.json conformance.dart ../../vectors/v1.json)
 cargo test --offline --locked --manifest-path checks/rust/Cargo.toml --lib
 ```
 
 The TypeScript check uses Node's native type stripping. Dart and Rust require
-their dependencies in the local package cache. The Rust lockfile pins the
-registry dependencies and the Git revision used by the checker. Use public
-synthetic inputs for conformance work. This profile remains a draft pending
-independent cryptographic review and cross-language maintainer agreement.
+their dependencies in the local package cache. CI runs all five checkers and
+fetches Dart and Rust dependencies using their lockfiles. Use public synthetic
+inputs for conformance work.
+
+## Independent conformance review
+
+The independent review at `789fcce` reported 117 passing checks on a separate
+implementation, including all six positive and twenty refusal vectors. The
+review covered the wire format, nonce transcript, parity rules, completion, and
+extraction. The zero nonce, point-at-infinity abort, and reduction of a nonce
+hash at or above the group order remain separate review items outside this
+corpus. The profile remains a draft pending production cryptographic review
+and cross-language maintainer agreement.
+[Review report](https://github.com/edgepillar/zenon-ptlc-spec/issues/1#issuecomment-7433942858).

@@ -28,3 +28,58 @@ jobs:
         run: cargo +1.100.0 test --locked --offline --manifest-path checks/rust/Cargo.toml --lib
       - name: Verify vectors with Rust
         run: cargo +1.100.0 run --locked --offline --manifest-path checks/rust/Cargo.toml -- vectors/v1.json
+
+  typescript:
+    name: TypeScript vectors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Verify vectors with TypeScript
+        run: node checks/conformance.mts vectors/v1.json
+
+  go:
+    name: Go vectors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify vectors with Go
+        env:
+          GO111MODULE: 'off'
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+        run: go run checks/conformance.go vectors/v1.json
+
+  dart:
+    name: Dart vectors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: checks/dart
+    env:
+      DART_SUPPRESS_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: '3.14.2'
+      - name: Fetch locked Dart dependencies
+        run: dart pub get --enforce-lockfile
+      - name: Verify vectors with Dart
+        run: dart --packages=.dart_tool/package_config.json conformance.dart ../../vectors/v1.json
