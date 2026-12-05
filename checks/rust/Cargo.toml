@@ -1,0 +1,11 @@
+[package]
+name = "zenon-ptlc-conformance"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+curve25519-dalek = { version = "=4.1.3", default-features = false }
+schnorr_fun = { git = "https://github.com/LLFourn/secp256kfun", rev = "74d18bbf864f98e5cf7c18dcfb74ba1ecfe837ce", default-features = false, features = ["std"] }
+sha2 = { version = "=0.10.9", default-features = false }
+serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
