@@ -250,6 +250,13 @@ type positive struct {
 	Signature  string         `json:"completed_signature"`
 }
 
+func nonceFromHash(digest []byte, adaptor *point) (*big.Int, []byte) {
+	require(len(digest) == 32, "length")
+	k := mod(new(big.Int).SetBytes(digest), order)
+	require(k.Sign() != 0, "zero_nonce")
+	return k, compressed(sum(multiple(k, generator), adaptor))
+}
+
 func checkPositive(row positive) {
 	message, aux := raw(row.Message), raw(row.Auxiliary)
 	require(len(message) == 32 && len(aux) == 32, "length")
@@ -267,9 +274,7 @@ func checkPositive(row positive) {
 		masked[i] ^= value
 	}
 	digest := hash("Zenon/PTLC/v1/adaptor/nonce", masked, pk, adaptor, message)
-	k := mod(new(big.Int).SetBytes(digest), order)
-	require(k.Sign() != 0, "zero_nonce")
-	nonce := compressed(sum(multiple(k, generator), decoded(adaptor)))
+	k, nonce := nonceFromHash(digest, decoded(adaptor))
 	e := challenge(nonce[1:], pk, message)
 	sign := big.NewInt(1)
 	if nonce[0] == 3 {
@@ -298,7 +303,7 @@ type negative struct {
 	Fields map[string]any `json:"fields"`
 }
 
-func refusalFor(row negative, positives map[string]positive, entry string) (reason string) {
+func refusalReason(check func()) (reason string) {
 	defer func() {
 		if fault := recover(); fault != nil {
 			if rejected, ok := fault.(refusal); ok {
@@ -308,6 +313,11 @@ func refusalFor(row negative, positives map[string]positive, entry string) (reas
 			}
 		}
 	}()
+	check()
+	return ""
+}
+
+func checkNegative(row negative, positives map[string]positive, entry string) {
 	value := raw(row.Value)
 	switch row.Check {
 	case "wire":
@@ -336,12 +346,41 @@ func refusalFor(row negative, positives map[string]positive, entry string) (reas
 	default:
 		panic("unknown fixture check")
 	}
-	return ""
+}
+
+func checkNonceBoundaries(path string) {
+	var suite struct {
+		Schema    string `json:"schema"`
+		Synthetic bool   `json:"public_synthetic"`
+		Adaptor   string `json:"adaptor_point"`
+		Cases     []struct {
+			ID           string `json:"id"`
+			Hash         string `json:"nonce_hash"`
+			Scalar       string `json:"nonce_scalar"`
+			AdaptedNonce string `json:"adapted_nonce"`
+			Error        string `json:"error"`
+		} `json:"cases"`
+	}
+	file, err := os.ReadFile(path)
+	require(err == nil && json.Unmarshal(file, &suite) == nil, "fixture")
+	require(suite.Schema == "zenon-ptlc-adaptor-nonce-boundaries-v1" && suite.Synthetic, "schema")
+	adaptor := decoded(raw(suite.Adaptor))
+	for _, row := range suite.Cases {
+		digest := raw(row.Hash)
+		if row.Error != "" {
+			actual := refusalReason(func() { nonceFromHash(digest, adaptor) })
+			require(actual == row.Error, fmt.Sprintf("%s: expected %q, got %q", row.ID, row.Error, actual))
+			continue
+		}
+		k, adapted := nonceFromHash(digest, adaptor)
+		require(hex.EncodeToString(fixed(k)) == row.Scalar && hex.EncodeToString(adapted) == row.AdaptedNonce, row.ID)
+	}
+	fmt.Printf("Verified %d nonce boundary fixtures\n", len(suite.Cases))
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		panic("provide one fixture path")
+	if len(os.Args) < 2 || len(os.Args) > 3 {
+		panic("provide a fixture path and an optional nonce boundary fixture path")
 	}
 	var suite struct {
 		Schema    string     `json:"schema"`
@@ -386,8 +425,11 @@ func main() {
 	}
 	require(context.Digest != context.OtherDigest, "entry binding")
 	for _, row := range suite.Negative {
-		actual := refusalFor(row, rows, context.Entry)
+		actual := refusalReason(func() { checkNegative(row, rows, context.Entry) })
 		require(actual == row.Error, fmt.Sprintf("%s: expected %q, got %q", row.ID, row.Error, actual))
 	}
 	fmt.Printf("Verified %d positive and %d refusal fixtures\n", len(rows), len(suite.Negative))
+	if len(os.Args) == 3 {
+		checkNonceBoundaries(os.Args[2])
+	}
 }

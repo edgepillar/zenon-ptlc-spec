@@ -1,0 +1,40 @@
+{
+  "schema": "zenon-ptlc-adaptor-nonce-boundaries-v1",
+  "public_synthetic": true,
+  "adaptor_point": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+  "cases": [
+    {
+      "id": "zero-digest",
+      "nonce_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "error": "zero_nonce"
+    },
+    {
+      "id": "group-order-digest",
+      "nonce_hash": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+      "error": "zero_nonce"
+    },
+    {
+      "id": "adapted-point-at-infinity",
+      "nonce_hash": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
+      "error": "infinity"
+    },
+    {
+      "id": "one-digest",
+      "nonce_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "nonce_scalar": "0000000000000000000000000000000000000000000000000000000000000001",
+      "adapted_nonce": "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+    },
+    {
+      "id": "group-order-plus-one",
+      "nonce_hash": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364142",
+      "nonce_scalar": "0000000000000000000000000000000000000000000000000000000000000001",
+      "adapted_nonce": "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+    },
+    {
+      "id": "maximum-digest",
+      "nonce_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "nonce_scalar": "000000000000000000000000000000014551231950b75fc4402da1732fc9bebe",
+      "adapted_nonce": "03dd3625faef5ba06074669716bbd3788d89bdde815959968092f76cc4eb9a9787"
+    }
+  ]
+}

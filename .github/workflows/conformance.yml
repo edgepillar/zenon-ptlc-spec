@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify vectors with Python
-        run: python3 -B checks/conformance.py vectors/v1.json
+        run: python3 -B checks/conformance.py vectors/v1.json vectors/nonce_boundaries_v1.json
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install 1.100.0 --profile minimal
       - name: Fetch locked Rust dependencies
@@ -27,7 +27,9 @@ jobs:
       - name: Verify Rust conformance tests
         run: cargo +1.100.0 test --locked --offline --manifest-path checks/rust/Cargo.toml --lib
       - name: Verify vectors with Rust
-        run: cargo +1.100.0 run --locked --offline --manifest-path checks/rust/Cargo.toml -- vectors/v1.json
+        run: >-
+          cargo +1.100.0 run --locked --offline --manifest-path checks/rust/Cargo.toml --
+          vectors/v1.json vectors/nonce_boundaries_v1.json
 
   typescript:
     name: TypeScript vectors
@@ -42,7 +44,7 @@ jobs:
           node-version: '24.22.1'
           package-manager-cache: false
       - name: Verify vectors with TypeScript
-        run: node checks/conformance.mts vectors/v1.json
+        run: node checks/conformance.mts vectors/v1.json vectors/nonce_boundaries_v1.json
 
   go:
     name: Go vectors
@@ -61,7 +63,7 @@ jobs:
           GO111MODULE: 'off'
           GOPROXY: 'off'
           GOTOOLCHAIN: local
-        run: go run checks/conformance.go vectors/v1.json
+        run: go run checks/conformance.go vectors/v1.json vectors/nonce_boundaries_v1.json
 
   dart:
     name: Dart vectors
@@ -82,4 +84,6 @@ jobs:
       - name: Fetch locked Dart dependencies
         run: dart pub get --enforce-lockfile
       - name: Verify vectors with Dart
-        run: dart --packages=.dart_tool/package_config.json conformance.dart ../../vectors/v1.json
+        run: >-
+          dart --packages=.dart_tool/package_config.json conformance.dart
+          ../../vectors/v1.json ../../vectors/nonce_boundaries_v1.json

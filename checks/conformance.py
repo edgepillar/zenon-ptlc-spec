@@ -142,6 +142,13 @@ def nonce_hash(signing, adaptor, message, auxiliary):
     return tagged(NONCE_TAG, masked + b32(x) + adaptor + message)
 
 
+def nonce_from_hash(digest, adaptor):
+    require(len(digest) == 32, "length")
+    k = integer(digest) % N
+    require(k != 0, "zero_nonce")
+    return k, compressed(point_add(multiply(k), adaptor))
+
+
 def challenge(rx, pk, message):
     require(len(message) == 32, "length")
     return integer(tagged(b"BIP0340/challenge", rx + pk + message)) % N
@@ -191,9 +198,7 @@ def positive(label, signing, witness, message, auxiliary):
     pk = b32(x)
     adaptor = compressed(multiply(scalar(witness)))
     digest = nonce_hash(signing, adaptor, message, auxiliary)
-    k = integer(digest) % N
-    require(k != 0, "zero_nonce")
-    adapted = compressed(point_add(multiply(k), parse_point(adaptor)))
+    k, adapted = nonce_from_hash(digest, parse_point(adaptor))
     sign = -1 if adapted[0] == 3 else 1
     e = challenge(adapted[1:], pk, message)
     wire = adapted + b32((sign * k + e * d) % N)
@@ -376,9 +381,26 @@ def verify(suite):
     print(f"Verified {len(by_id)} positive and {len(suite['negative'])} refusal fixtures")
 
 
+def verify_nonce_boundaries(suite):
+    require(suite["schema"] == "zenon-ptlc-adaptor-nonce-boundaries-v1" and suite["public_synthetic"] is True, "schema")
+    adaptor = parse_point(unhex(suite["adaptor_point"]))
+    rows = suite["cases"]
+    for row in rows:
+        reason = row.get("error")
+        try:
+            k, adapted = nonce_from_hash(unhex(row["nonce_hash"]), adaptor)
+        except ValueError as error:
+            require(str(error) == reason, f"{row['id']}: {error}")
+        else:
+            require(reason is None and b32(k).hex() == row["nonce_scalar"]
+                    and adapted.hex() == row["adapted_nonce"], row["id"])
+    print(f"Verified {len(rows)} nonce boundary fixtures")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("fixture", type=Path)
+    parser.add_argument("nonce_boundaries", type=Path, nargs="?")
     parser.add_argument("--generate", action="store_true")
     args = parser.parse_args()
     if args.generate:
@@ -386,6 +408,8 @@ def main():
             json.dump(generate(), output, indent=2, sort_keys=True)
             output.write("\n")
     verify(json.loads(args.fixture.read_text(encoding="utf-8")))
+    if args.nonce_boundaries is not None:
+        verify_nonce_boundaries(json.loads(args.nonce_boundaries.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

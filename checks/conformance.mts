@@ -22,6 +22,8 @@ type Suite = {
   reclaim_context: { chain_id: number; entry_id: string; other_entry_id: string;
     terms_digest: string; digest: string; other_digest: string };
 };
+type NonceBoundary = { id: string; nonce_hash: string } &
+  ({ error: string } | { nonce_scalar: string; adapted_nonce: string });
 
 const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest();
 const int = (data: Buffer) => BigInt('0x' + data.toString('hex'));
@@ -157,6 +159,13 @@ function extract(pk: Buffer, adaptor: Buffer, message: Buffer, wire: Buffer, sig
   return unsigned(witness);
 }
 
+function nonceFromHash(digest: Buffer, adaptor: Point) {
+  require(digest.length === 32, 'length');
+  const k = int(digest) % order;
+  require(k !== 0n, 'zero_nonce');
+  return { k, adapted: compressed(plus(basePoint(k), adaptor)) };
+}
+
 function checkPositive(row: Positive) {
   const message = hex(row.message);
   const aux = hex(row.auxiliary);
@@ -172,9 +181,7 @@ function checkPositive(row: Positive) {
   const mask = tagged('BIP0340/aux', aux);
   const masked = unsigned(d).map((byte, i) => byte ^ mask[i]);
   const rawNonce = tagged('Zenon/PTLC/v1/adaptor/nonce', masked, pk, adaptor, message);
-  const k = int(rawNonce) % order;
-  require(k !== 0n, 'zero_nonce');
-  const adapted = compressed(plus(basePoint(k), fromCompressed(adaptor)));
+  const { k, adapted } = nonceFromHash(rawNonce, fromCompressed(adaptor));
   const e = challenge(adapted.subarray(1), pk, message);
   const sign = adapted[0] === 3 ? -1n : 1n;
   const preScalar = mod(sign * k + e * d, order);
@@ -279,3 +286,24 @@ for (const row of suite.negative) {
     (error: unknown) => error instanceof Error && error.message === row.error, row.id);
 }
 console.log(`Verified ${rows.size} positive and ${suite.negative.length} refusal fixtures`);
+
+if (process.argv[3] !== undefined) {
+  const boundaries = JSON.parse(readFileSync(process.argv[3], 'utf8')) as {
+    schema: string; public_synthetic: boolean; adaptor_point: string; cases: NonceBoundary[];
+  };
+  assert.equal(boundaries.schema, 'zenon-ptlc-adaptor-nonce-boundaries-v1');
+  assert.equal(boundaries.public_synthetic, true);
+  const adaptor = fromCompressed(hex(boundaries.adaptor_point));
+  for (const row of boundaries.cases) {
+    const digest = hex(row.nonce_hash);
+    if ('error' in row) {
+      assert.throws(() => nonceFromHash(digest, adaptor),
+        (error: unknown) => error instanceof Error && error.message === row.error, row.id);
+    } else {
+      const { k, adapted } = nonceFromHash(digest, adaptor);
+      assert.equal(unsigned(k).toString('hex'), row.nonce_scalar, row.id);
+      assert.equal(adapted.toString('hex'), row.adapted_nonce, row.id);
+    }
+  }
+  console.log(`Verified ${boundaries.cases.length} nonce boundary fixtures`);
+}

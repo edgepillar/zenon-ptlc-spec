@@ -143,6 +143,13 @@ List<int> recover(List<int> pk, List<int> adaptor, List<int> m, List<int> wire, 
   return fixed(t);
 }
 
+(BigInt, List<int>) nonceFromHash(List<int> digest, Point adaptor) {
+  require(digest.length == 32, 'length');
+  final k = number(digest) % n;
+  require(k != zero, 'zero_nonce');
+  return (k, compressed(plus(multiply(k), adaptor)));
+}
+
 void checkPositive(Map<String, dynamic> row) {
   final m = hex(row['message'] as String);
   final aux = hex(row['auxiliary'] as String);
@@ -156,9 +163,7 @@ void checkPositive(Map<String, dynamic> row) {
   final mask = tagged('BIP0340/aux', aux);
   final masked = [for (var j = 0; j < 32; j++) d[j] ^ mask[j]];
   final digest = tagged('Zenon/PTLC/v1/adaptor/nonce', [...masked, ...pk, ...adaptor, ...m]);
-  final k = number(digest) % n;
-  require(k != zero, 'zero_nonce');
-  final r = compressed(plus(multiply(k), decoded(adaptor)));
+  final (k, r) = nonceFromHash(digest, decoded(adaptor));
   final sign = r[0] == 3 ? -one : one;
   final e = challenge(r.sublist(1), pk, m);
   final pre = (sign * k + e * number(d)) % n;
@@ -239,8 +244,34 @@ void checkNegative(Map<String, dynamic> test, Map<String, Map<String, dynamic>> 
   }
 }
 
+void checkNonceBoundaries(String path) {
+  final suite = jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+  require(suite['schema'] == 'zenon-ptlc-adaptor-nonce-boundaries-v1' &&
+      suite['public_synthetic'] == true, 'schema');
+  final adaptor = decoded(hex(suite['adaptor_point'] as String));
+  final rows = (suite['cases'] as List).cast<Map<String, dynamic>>();
+  for (final row in rows) {
+    final digest = hex(row['nonce_hash'] as String);
+    if (row['error'] case final String expected) {
+      String? reason;
+      try {
+        nonceFromHash(digest, adaptor);
+      } on Refusal catch (error) {
+        reason = error.reason;
+      }
+      require(reason == expected, '${row['id']}: expected $expected, got $reason');
+    } else {
+      final (k, adapted) = nonceFromHash(digest, adaptor);
+      require(asHex(fixed(k)) == row['nonce_scalar'] && asHex(adapted) == row['adapted_nonce'], row['id'] as String);
+    }
+  }
+  print('Verified ${rows.length} nonce boundary fixtures');
+}
+
 void main(List<String> args) {
-  final suite = jsonDecode(File(args.single).readAsStringSync()) as Map<String, dynamic>;
+  require(args.isNotEmpty && args.length <= 2,
+      'provide a fixture path and an optional nonce boundary fixture path');
+  final suite = jsonDecode(File(args.first).readAsStringSync()) as Map<String, dynamic>;
   require(suite['schema'] == 'zenon-ptlc-adaptor-v1' && suite['public_synthetic'] == true, 'schema');
   final rows = <String, Map<String, dynamic>>{};
   final parity = <(Object?, Object?)>{};
@@ -274,4 +305,5 @@ void main(List<String> args) {
     require(reason == row['error'], '${row['id']}: expected ${row['error']}, got $reason');
   }
   print('Verified ${rows.length} positive and ${negative.length} refusal fixtures');
+  if (args.length == 2) checkNonceBoundaries(args[1]);
 }

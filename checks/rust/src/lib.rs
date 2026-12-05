@@ -83,6 +83,12 @@ fn convert_fields(fields: &Value) -> Check<[u8; 65]> {
     Ok(wire)
 }
 
+fn nonce_from_hash(digest: [u8; 32], adaptor: &AdaptorPoint) -> Check<(Scalar<Secret, NonZero>, AdaptorPoint)> {
+    let k = Scalar::<Secret, Zero>::from_bytes_mod_order(digest).non_zero().ok_or("zero_nonce")?;
+    let adapted = g!(k * G + adaptor).non_zero().ok_or("infinity")?.normalize().public();
+    Ok((k, adapted))
+}
+
 fn positive(row: &Value) -> Check<()> {
     let schnorr = Schnorr::<Sha256>::verify_only();
     let secret = nonzero(&bytes::<32>(&row["signing_scalar"])?)?;
@@ -102,9 +108,9 @@ fn positive(row: &Value) -> Check<()> {
         *a ^= b;
     }
     let digest = tag("Zenon/PTLC/v1/adaptor/nonce", &[&masked, &pk, &t, &message]);
-    let mut k = Scalar::<Secret, Zero>::from_bytes_mod_order(digest).non_zero().ok_or("zero_nonce")?;
+    let (mut k, adapted) = nonce_from_hash(digest, &adaptor)?;
     assert_eq!(k.to_bytes(), bytes::<32>(&row["nonce_scalar"])?);
-    let (r, needs_negation) = g!(k * G + adaptor).non_zero().ok_or("infinity")?.into_point_with_even_y();
+    let (r, needs_negation) = adapted.into_point_with_even_y();
     let e = Scalar::<Public, Zero>::from_bytes_mod_order(tag("BIP0340/challenge", &[&r.to_xonly_bytes(), &pk, &message]));
     k.conditional_negate(needs_negation);
     let preset = EncryptedSignature { R: r.public(), s_hat: s!(k + e * d).public(), needs_negation };
@@ -225,9 +231,35 @@ pub fn check(data: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+pub fn check_nonce_boundaries(data: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let suite: Value = serde_json::from_slice(data)?;
+    assert_eq!(suite["schema"], "zenon-ptlc-adaptor-nonce-boundaries-v1");
+    assert_eq!(suite["public_synthetic"], true);
+    let adaptor = point(&bytes::<33>(&suite["adaptor_point"])?)?;
+    let rows = suite["cases"].as_array().expect("nonce boundary rows");
+    for row in rows {
+        let result = nonce_from_hash(bytes::<32>(&row["nonce_hash"])?, &adaptor);
+        if let Some(expected) = row["error"].as_str() {
+            assert_eq!(result.err(), Some(expected), "{}", row["id"]);
+        } else {
+            let (k, adapted) = result?;
+            assert_eq!(k.to_bytes(), bytes::<32>(&row["nonce_scalar"])?, "{}", row["id"]);
+            assert_eq!(adapted.to_bytes(), bytes::<33>(&row["adapted_nonce"])?, "{}", row["id"]);
+        }
+    }
+    println!("Verified {} nonce boundary fixtures", rows.len());
+    Ok(())
+}
+
 #[test]
 fn shared_v1_vectors() {
     check(include_bytes!("../../../vectors/v1.json")).expect("v1 vector conformance");
+}
+
+#[test]
+fn shared_nonce_boundary_vectors() {
+    check_nonce_boundaries(include_bytes!("../../../vectors/nonce_boundaries_v1.json"))
+        .expect("nonce boundary conformance");
 }
 
 #[test]
